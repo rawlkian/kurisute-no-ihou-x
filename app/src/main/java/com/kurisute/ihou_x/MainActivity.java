@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
     private AssetCache assetCache;
     private Dialog popupDialog;
     private WebView popupWebView;
+    private StageView popupStageView;
     private AlertDialog settingsDialog;
 
     private String gameUrl;
@@ -284,18 +285,36 @@ public class MainActivity extends Activity {
 
     private static boolean isLoginPage(String url) {
         String host = hostOf(url).toLowerCase(Locale.US);
+        // Support articles open from the login form are plain portrait pages too.
         return host.equals("accounts.dmm.co.jp")
                 || host.equals("accounts.dmm.com")
+                || host.equals("support.fanza.jp")
                 || host.endsWith(".accounts.dmm.co.jp");
     }
 
     // Login lives on the accounts host and is a portrait form; the game itself
     // is a 16:9 landscape stage. Flip per navigated page instead of locking the
-    // whole activity.
+    // whole activity. DMM hands the game over via window.open after login, so
+    // the visible popup owns the mode while it is showing; the hidden main
+    // WebView may still be sitting on the login page and must not fight it.
     private void applyPageMode(String url) {
+        applyPageMode(url, false);
+    }
+
+    private void applyPageMode(String url, boolean fromPopup) {
+        if (url == null || url.isEmpty() || url.startsWith("about:")
+                || url.startsWith("data:") || url.startsWith("javascript:")) {
+            return;
+        }
+        if (popupDialog != null && popupDialog.isShowing() && !fromPopup) {
+            return;
+        }
         boolean login = isLoginPage(url);
         if (stage != null) {
             stage.setFill(login);
+        }
+        if (popupStageView != null) {
+            popupStageView.setFill(login);
         }
         int want = login
                 ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -338,8 +357,8 @@ public class MainActivity extends Activity {
 
         @Override
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
-            if (!isPopup && url != null) {
-                applyPageMode(url);
+            if (url != null) {
+                applyPageMode(url, isPopup);
             }
         }
 
@@ -425,6 +444,7 @@ public class MainActivity extends Activity {
         closeLp.rightMargin = dp(6);
         popupStage.addView(close, closeLp);
 
+        popupStageView = popupStage;
         popupWebView = popup;
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         popupDialog = dialog;
@@ -433,11 +453,13 @@ public class MainActivity extends Activity {
         dialog.setOnDismissListener(d -> {
             if (popupDialog == d) {
                 popupDialog = null;
+                popupStageView = null;
                 if (popupWebView != null) {
                     popupWebView.destroy();
                     popupWebView = null;
                 }
                 if (webView != null && !isFinishing()) {
+                    applyPageMode(webView.getUrl());
                     webView.reload();
                 }
             }

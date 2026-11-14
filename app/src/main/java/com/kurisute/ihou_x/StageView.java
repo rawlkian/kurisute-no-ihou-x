@@ -3,7 +3,9 @@ package com.kurisute.ihou_x;
 import android.content.Context;
 import android.graphics.Color;
 import android.os.SystemClock;
+import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.View;
 import android.widget.FrameLayout;
 
 public class StageView extends FrameLayout {
@@ -74,6 +76,12 @@ public class StageView extends FrameLayout {
             box.measure(MeasureSpec.makeMeasureSpec(size[0], MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(size[1], MeasureSpec.EXACTLY));
         }
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child != box) {
+                measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, 0);
+            }
+        }
         setMeasuredDimension(w, h);
     }
 
@@ -86,6 +94,36 @@ public class StageView extends FrameLayout {
             int l = (w - size[0]) / 2;
             int t = (h - size[1]) / 2;
             box.layout(l, t, l + size[0], t + size[1]);
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child == box || child.getVisibility() == GONE) {
+                continue;
+            }
+            LayoutParams lp = (LayoutParams) child.getLayoutParams();
+            int cw = child.getMeasuredWidth();
+            int ch = child.getMeasuredHeight();
+            int gravity = lp.gravity == -1 ? (Gravity.TOP | Gravity.START) : lp.gravity;
+            int abs = Gravity.getAbsoluteGravity(gravity, getLayoutDirection());
+            int hGravity = abs & Gravity.HORIZONTAL_GRAVITY_MASK;
+            int vGravity = abs & Gravity.VERTICAL_GRAVITY_MASK;
+            int childLeft;
+            if (hGravity == Gravity.CENTER_HORIZONTAL) {
+                childLeft = (w - cw) / 2 + lp.leftMargin - lp.rightMargin;
+            } else if (hGravity == Gravity.RIGHT) {
+                childLeft = w - cw - lp.rightMargin;
+            } else {
+                childLeft = lp.leftMargin;
+            }
+            int childTop;
+            if (vGravity == Gravity.CENTER_VERTICAL) {
+                childTop = (h - ch) / 2 + lp.topMargin - lp.bottomMargin;
+            } else if (vGravity == Gravity.BOTTOM) {
+                childTop = h - ch - lp.bottomMargin;
+            } else {
+                childTop = lp.topMargin;
+            }
+            child.layout(childLeft, childTop, childLeft + cw, childTop + ch);
         }
     }
 
