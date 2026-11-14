@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>DMM launcher test</title>
+<style>
+html, body { margin: 0; background: #222; color: #fff; font-family: sans-serif; }
+header { height: 72px; background: #333; display: flex; align-items: center; padding: 0 24px; }
+main { display: flex; }
+#gameWrap { flex: 1; padding: 16px; background: #111; }
+#game { width: 960px; height: 540px; border: 0; background: #000; display: block; }
+aside { width: 280px; background: #444; padding: 16px; }
+footer { height: 64px; background: #333; padding: 16px; }
+.ad { position: fixed; right: 16px; bottom: 16px; width: 220px; height: 120px; background: #c00; display: none; }
+</style>
+</head>
+<body>
+<header>DMM GAMES HEADER (should disappear)</header>
+<main>
+  <div id="gameWrap"><iframe id="game" src="game.html"></iframe></div>
+  <aside>SIDEBAR AD (should disappear)</aside>
+</main>
+<footer>FOOTER (should disappear)</footer>
+<div class="ad" id="ad">LATE AD OVERLAY</div>
+<script>
+window.__dmmShellNative = {
+  getConfig: function () {
+    return JSON.stringify({
+      host: '',
+      crop: true,
+      cropAll: true,
+      selector: '',
+      vpWidth: 1280,
+      chromeVer: '131.0.0.0',
+      cropDelayMs: 800,
+      dpr: 1
+    });
+  }
+};
+setTimeout(function () {
+  document.getElementById('ad').style.display = 'block';
+}, 2500);
+</script>
+<script src="../app/src/main/assets/shell.js"></script>
+</body>
+</html>

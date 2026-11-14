@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0 viewport-fit=cover">
+<title>DMM gate test</title>
+<style>
+html, body { margin: 0; background: #222; color: #fff; font-family: sans-serif; }
+header { height: 40px; background: #333; display: flex; align-items: center; padding: 0 16px; }
+main { display: flex; flex-direction: column; padding: 8px 18px; }
+#game_frame { width: 960px; height: 540px; border: 0; background: #000; display: block; }
+footer { height: 40px; background: #333; padding: 8px 16px; }
+dialog { width: 320px; padding: 20px; }
+</style>
+</head>
+<body>
+<header>DMM HEADER (should disappear)</header>
+<main>
+  <iframe id="game_frame" src="game.html"></iframe>
+  <dialog id="gate">
+    <h2>ログイン</h2>
+    <p>Now loading...</p>
+    <p><input type="password" placeholder="password"></p>
+    <p><button>ログイン</button></p>
+  </dialog>
+</main>
+<footer>FOOTER (should disappear)</footer>
+<script>
+window.__dmmShellNative = {
+  getConfig: function () {
+    return JSON.stringify({
+      host: '',
+      crop: true,
+      cropAll: true,
+      selector: '',
+      vpWidth: 1280,
+      chromeVer: '131.0.0.0',
+      cropDelayMs: 600,
+      dpr: 1,
+      auto: true
+    });
+  }
+};
+setTimeout(function () { document.getElementById('gate').showModal(); }, 4000);
+setTimeout(function () { document.getElementById('gate').close(); }, 8000);
+</script>
+<script src="../app/src/main/assets/shell.js"></script>
+<pre id="log" style="display:none"></pre>
+<script>
+(function () {
+  function snap(tag) {
+    var d = window.__dmmShellDiag ? window.__dmmShellDiag() : null;
+    var f = document.getElementById('game_frame');
+    var hdr = document.querySelector('header');
+    var cs = getComputedStyle(f);
+    var r = f.getBoundingClientRect();
+    document.getElementById('log').textContent += tag + ' ' + JSON.stringify({
+      vw: innerWidth, vh: innerHeight,
+      busy: d && d.busy, stage: d && d.stage, recs: d && d.records,
+      target: d && d.target, err: d && d.err,
+      hdr: getComputedStyle(hdr).display,
+      rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)],
+      pos: cs.position, open: document.getElementById('gate').open
+    }) + '\n';
+  }
+  setTimeout(function () { snap('T2'); }, 2000);
+  setTimeout(function () { snap('T5'); }, 5000);
+  setTimeout(function () { snap('T9'); }, 9000);
+  setTimeout(function () { snap('T11'); }, 11000);
+})();
+</script>
+</body>
+</html>
