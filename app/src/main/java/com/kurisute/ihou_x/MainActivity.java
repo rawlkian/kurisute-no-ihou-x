@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
     private WebView popupWebView;
     private StageView popupStageView;
     private AlertDialog settingsDialog;
+    private AlertDialog netErrorDialog;
+    private ShellClient mainClient;
 
     private String gameUrl;
     private String selector;
@@ -193,7 +195,11 @@ public class MainActivity extends Activity {
         wv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         wv.setVerticalScrollBarEnabled(false);
         wv.setHorizontalScrollBarEnabled(false);
-        wv.setWebViewClient(new ShellClient(isPopup));
+        ShellClient client = new ShellClient(isPopup);
+        if (!isPopup) {
+            mainClient = client;
+        }
+        wv.setWebViewClient(client);
         wv.setWebChromeClient(new ShellChrome(isPopup));
 
         CookieManager cookies = CookieManager.getInstance();
@@ -324,11 +330,55 @@ public class MainActivity extends Activity {
         }
     }
 
+    // The Unity document is an iframe inside the play page, so a dead network
+    // route shows as a silent black stage. Explain it instead of leaving the
+    // user guessing, and give them one tap to retry after switching routes.
+    private void showNetError() {
+        if (isFinishing() || (popupDialog != null && popupDialog.isShowing())) {
+            return;
+        }
+        if (netErrorDialog != null && netErrorDialog.isShowing()) {
+            return;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("无法连接游戏服务器")
+                .setMessage("游戏资源线路的连接被重置，通常是加速器节点不通。\n请切换加速器线路或模式后点「重试」。")
+                .setPositiveButton("重试", (d, which) -> {
+                    if (mainClient != null) {
+                        mainClient.resetRetries();
+                    }
+                    if (webView != null) {
+                        webView.reload();
+                    }
+                })
+                .setNegativeButton("关闭", null)
+                .create();
+        dialog.setOnDismissListener(d -> netErrorDialog = null);
+        netErrorDialog = dialog;
+        dialog.show();
+    }
+
+    private void dismissNetError() {
+        if (netErrorDialog != null && netErrorDialog.isShowing()) {
+            netErrorDialog.dismiss();
+        }
+        netErrorDialog = null;
+    }
+
     private class ShellClient extends WebViewClient {
         private final boolean isPopup;
+        private long retryWindowStart;
+        private int retryCount;
+        private boolean noticeShown;
 
         ShellClient(boolean isPopup) {
             this.isPopup = isPopup;
+        }
+
+        void resetRetries() {
+            retryWindowStart = 0;
+            retryCount = 0;
+            noticeShown = false;
         }
 
         @Override
@@ -375,10 +425,49 @@ public class MainActivity extends Activity {
 
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-            if (request.isForMainFrame() && !isFinishing()) {
+            if (isFinishing()) {
+                return;
+            }
+            if (request.isForMainFrame()) {
                 Toast.makeText(MainActivity.this,
                         "加载失败：" + error.getDescription(), Toast.LENGTH_SHORT).show();
+                return;
             }
+            // The Unity game document is the one request whose silent failure
+            // leaves the stage black; retry the page before giving up.
+            if (error.getErrorCode() == -3) {
+                return;
+            }
+            Uri uri = request.getUrl();
+            String host = uri == null || uri.getHost() == null
+                    ? "" : uri.getHost().toLowerCase(Locale.US);
+            String path = uri == null || uri.getPath() == null
+                    ? "" : uri.getPath().toLowerCase(Locale.US);
+            if (!host.endsWith(".cloudfront.net") || !path.endsWith(".html")) {
+                return;
+            }
+            long now = SystemClock.elapsedRealtime();
+            if (retryWindowStart == 0 || now - retryWindowStart > 90_000) {
+                retryWindowStart = now;
+                retryCount = 0;
+                noticeShown = false;
+            }
+            if (retryCount >= 3) {
+                if (!isPopup && !noticeShown) {
+                    noticeShown = true;
+                    showNetError();
+                }
+                return;
+            }
+            retryCount++;
+            Toast.makeText(MainActivity.this,
+                    "游戏加载中断，正在自动重试（" + retryCount + "/3）", Toast.LENGTH_SHORT).show();
+            long delay = 2500L * retryCount;
+            view.postDelayed(() -> {
+                if (!isFinishing()) {
+                    view.reload();
+                }
+            }, delay);
         }
     }
 
@@ -415,6 +504,7 @@ public class MainActivity extends Activity {
         if (popupDialog != null && popupDialog.isShowing()) {
             return;
         }
+        dismissNetError();
 
         StageView popupStage = new StageView(this);
         popupStage.setAspect(aspect);
