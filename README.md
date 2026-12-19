@@ -1,11 +1,20 @@
 # Windows 版构建
 
-本分支存放两个 Windows 桌面版（WPF + WebView2）的打包产物，可直接下载解压使用。
+本分支存放两个 Windows 桌面版（WPF + WebView2）的打包产物与源码，可直接下载解压使用。
 
 | 应用 | 文件 | 说明 |
 | --- | --- | --- |
-| クレイヴ・サーガX | `CraveSagaX-PC-1.0.zip` | 神絆の導師 PC 竖屏壳，自动裁切只保留游戏画面 |
-| クリステの遺宝X | `KurisuteNoIhouX-PC-1.0.zip` | クリステの遺宝X PC 壳 |
+| クレイヴ・サーガX | `CraveSagaX-PC-1.0.1.zip` | 神絆の導師 PC 竖屏壳，自动裁切只保留游戏画面；游戏内横屏场景自动切换，结束后恢复竖屏 |
+| クリステの遺宝X | `KurisuteNoIhouX-PC-1.0.1.zip` | クリステの遺宝X PC 壳 |
+
+## 源码
+
+源码位于 `src/KurisuteNoIhouX` 和 `src/CraveSagaX`，使用 .NET 10 SDK 构建：
+
+```powershell
+dotnet publish src/KurisuteNoIhouX/KurisuteNoIhouX.csproj -c Release -r win-x64 --self-contained false
+dotnet publish src/CraveSagaX/CraveSagaX.csproj -c Release -r win-x64 --self-contained false
+```
 
 ## 运行要求
 
