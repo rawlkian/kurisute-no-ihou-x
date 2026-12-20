@@ -205,6 +205,55 @@
     }
   }
 
+  // The engine converts pointer events using canvas.getBoundingClientRect() and
+  // devicePixelRatio, assuming the canvas is displayed at its layout size. The
+  // staged container may be transform-scaled (e.g. the 1186x667 landscape frame
+  // fitted into a 667x375 stage), so the on-screen rect is smaller than the
+  // layout size and every touch would map to the wrong in-game position. Expand
+  // the screen offsets back to layout pixels before the engine's conversion.
+  function stageInputScale(rect) {
+    var canvas = window.cc && cc.game && cc.game.canvas;
+    if (!canvas || !rect || !(rect.height > 0) || !(canvas.offsetHeight > 0)) return 1;
+    var k = rect.height / canvas.offsetHeight;
+    if (!(k > 0.01) || !isFinite(k)) return 1;
+    return 1 / k;
+  }
+
+  function patchInputScale() {
+    try {
+      if (!window.cc || !cc.view || cc.view.__dmmShellInputPatched) return;
+      if (typeof cc.view.convertToLocationInView !== 'function') return;
+      cc.view.__dmmShellInputPatched = true;
+      cc.view.convertToLocationInView = function (x, y, rect, out) {
+        var res = out || cc.v2();
+        var left = rect.adjustedLeft ? rect.adjustedLeft : rect.left;
+        var top = rect.adjustedTop ? rect.adjustedTop : rect.top;
+        var grow = stageInputScale(rect);
+        var o = this._devicePixelRatio * ((x - left) * grow);
+        var c = this._devicePixelRatio * ((top + rect.height - y) * grow);
+        if (this._isRotated) {
+          res.x = cc.game.canvas.width - c;
+          res.y = o;
+        } else {
+          res.x = o;
+          res.y = c;
+        }
+        return res;
+      };
+      if (typeof cc.view._convertMouseToLocationInView === 'function') {
+        cc.view._convertMouseToLocationInView = function (point, rect) {
+          var grow = stageInputScale(rect);
+          var viewport = this._viewportRect;
+          var dpr = this._devicePixelRatio;
+          var ox = point.x;
+          var oy = point.y;
+          point.x = (dpr * ((ox - rect.left) * grow) - viewport.x) / this._scaleX;
+          point.y = (dpr * ((rect.top + rect.height - oy) * grow) - viewport.y) / this._scaleY;
+        };
+      }
+    } catch (e) {}
+  }
+
   function observeCanvas(canvas) {
     if (observedCanvas === canvas) return;
     observedCanvas = canvas;
@@ -265,6 +314,7 @@
     // off-screen. Anchor to the top-left instead.
     if (!cw || !ch || !vw) return;
     observeCanvas(canvas);
+    patchInputScale();
     var landscape = cw > ch && designIsPortrait() !== true;
     var effW = cw;
     var effH = ch;
