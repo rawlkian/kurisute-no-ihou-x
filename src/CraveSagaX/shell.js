@@ -224,6 +224,20 @@
     }
   }
 
+  // True/false when the engine reports its design resolution, null when the
+  // engine isn't reachable. The Boot scene draws a 375x667 portrait design
+  // inside the raw 1186x667 frame (letterboxed), which must not be mistaken
+  // for a landscape game screen.
+  function designIsPortrait() {
+    try {
+      if (window.cc && cc.view && typeof cc.view.getDesignResolutionSize === 'function') {
+        var d = cc.view.getDesignResolutionSize();
+        if (d && d.width > 0 && d.height > 0) return d.height >= d.width;
+      }
+    } catch (e) {}
+    return null;
+  }
+
   function scheduleGameCrop() {
     if (gameCropStarted) return;
     gameCropStarted = true;
@@ -238,13 +252,28 @@
   function applyGameCrop() {
     var canvas = document.getElementById('GameCanvas');
     if (!canvas) return;
+    // The static page ships the canvas at a raw 1186x667 size; the engine only
+    // sets the inline width/height once the scene applies its design
+    // resolution. Ignore the boot window so the raw size doesn't report a
+    // bogus landscape and get staged before the game is ready.
+    if (!canvas.style || !canvas.style.width) return;
     var cw = canvas.offsetWidth;
     var ch = canvas.offsetHeight;
     var vw = window.innerWidth;
-    var vh = window.innerHeight;
-    if (!cw || !ch || !vw || !vh) return;
+    // window.innerHeight is the full embedded page height (1800px), not the
+    // visible stage, so vertical centering against it pushes the canvas
+    // off-screen. Anchor to the top-left instead.
+    if (!cw || !ch || !vw) return;
     observeCanvas(canvas);
-    trackOrientation(cw, ch);
+    var landscape = cw > ch && designIsPortrait() !== true;
+    var effW = cw;
+    var effH = ch;
+    if (cw > ch && !landscape) {
+      // Portrait design drawn in a wide frame (Boot letterbox): keep portrait.
+      effW = ch;
+      effH = cw;
+    }
+    trackOrientation(effW, effH);
     var stage = stageElementFor(canvas);
     if (stage !== stagedEl) {
       if (stagedEl) {
@@ -255,18 +284,14 @@
     var scale;
     var left;
     var top;
-    if (cw > ch) {
-      // Landscape canvas: show the whole thing, centered in the frame. The
-      // host switches the stage to landscape shortly after, at which point the
-      // viewport matches the canvas and this becomes a 1:1 fit.
-      scale = Math.min(vw / cw, vh / ch);
-      left = Math.round((vw - cw * scale) / 2);
-      top = Math.round((vh - ch * scale) / 2);
-    } else if (vw > vh) {
-      // Portrait canvas while the host is still in landscape (transition).
-      scale = Math.min(vw / cw, vh / ch);
-      left = Math.round((vw - cw * scale) / 2);
-      top = Math.round((vh - ch * scale) / 2);
+    if (landscape) {
+      // Landscape canvas (in-game ADV/movie scenes resize the frame to
+      // 1186x667). Fit the viewport width from the top-left corner; the host
+      // switches the stage to the canvas aspect ratio, so the visible height
+      // then matches the scaled canvas height.
+      scale = vw / cw;
+      left = 0;
+      top = 0;
     } else {
       // The client page sometimes draws a wide decoration around the portrait
       // game area; keep only the centered 9:16 strip and scale it to the frame
