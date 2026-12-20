@@ -114,6 +114,20 @@
   var orientPendingAt = 0;
   var orientTimer = 0;
   var orientReported = false;
+  var stagedEl = null;
+
+  // Cocos wraps the canvas in #Cocos2dGameContainer and puts DOM overlays
+  // (notably <video class="cocosVideo"> for ADV/movie scenes) next to it.
+  // Stage that container so overlays are moved and scaled together with the
+  // canvas instead of being hidden as canvas siblings. Before the engine has
+  // created the wrapper, fall back to the canvas itself.
+  function stageElementFor(canvas) {
+    var parent = canvas.parentElement;
+    if (parent && parent.id === 'Cocos2dGameContainer') {
+      return parent;
+    }
+    return canvas;
+  }
 
   function setupOrientationBridge() {
     if (window.__dmmShellOrientBridge) return;
@@ -231,6 +245,13 @@
     if (!cw || !ch || !vw || !vh) return;
     observeCanvas(canvas);
     trackOrientation(cw, ch);
+    var stage = stageElementFor(canvas);
+    if (stage !== stagedEl) {
+      if (stagedEl) {
+        releaseElement(stagedEl);
+      }
+      stagedEl = stage;
+    }
     var scale;
     var left;
     var top;
@@ -255,7 +276,7 @@
       left = -Math.round((cw - regionW) / 2 * scale);
       top = 0;
     }
-    var chain = chainTo(canvas);
+    var chain = chainTo(stage);
     for (var i = 0; i < chain.length; i++) {
       var node = chain[i];
       var parent = node.parentElement;
@@ -286,22 +307,30 @@
       setProp(n, 'overflow', 'visible');
       setProp(n, 'background', 'transparent');
     }
-    setProp(canvas, 'position', 'fixed');
-    setProp(canvas, 'left', left + 'px');
-    setProp(canvas, 'top', top + 'px');
-    setProp(canvas, 'margin', '0');
-    setProp(canvas, 'padding', '0');
-    setProp(canvas, 'border', '0');
-    setProp(canvas, 'max-width', 'none');
-    setProp(canvas, 'max-height', 'none');
-    setProp(canvas, 'width', cw + 'px');
-    setProp(canvas, 'height', ch + 'px');
-    setProp(canvas, 'transform', 'scale(' + scale + ')');
-    setProp(canvas, 'transform-origin', '0 0');
-    setProp(canvas, 'visibility', 'visible');
-    setProp(canvas, 'opacity', '1');
-    setProp(canvas, 'z-index', '2147483000');
-    setProp(canvas, 'background', '#000');
+    if (stage !== canvas) {
+      // Keep the canvas in normal flow inside the staged container so Cocos
+      // can keep sizing it and DOM overlays stay aligned to it.
+      setProp(canvas, 'display', 'block');
+      setProp(canvas, 'margin', '0');
+      setProp(canvas, 'padding', '0');
+      setProp(canvas, 'border', '0');
+    }
+    setProp(stage, 'position', 'fixed');
+    setProp(stage, 'left', left + 'px');
+    setProp(stage, 'top', top + 'px');
+    setProp(stage, 'margin', '0');
+    setProp(stage, 'padding', '0');
+    setProp(stage, 'border', '0');
+    setProp(stage, 'max-width', 'none');
+    setProp(stage, 'max-height', 'none');
+    setProp(stage, 'width', cw + 'px');
+    setProp(stage, 'height', ch + 'px');
+    setProp(stage, 'transform', 'scale(' + scale + ')');
+    setProp(stage, 'transform-origin', '0 0');
+    setProp(stage, 'visibility', 'visible');
+    setProp(stage, 'opacity', '1');
+    setProp(stage, 'z-index', '2147483000');
+    setProp(stage, 'background', '#000');
     // The engine caches the canvas bounding rect at init and only refreshes it
     // on window resize; moving the canvas without that event leaves touch
     // hit-testing offset, so nudge it once per geometry change.
@@ -538,6 +567,32 @@
       };
     }
     el.style.setProperty(prop, value, 'important');
+  }
+
+  // Undo only the properties this script still owns (!important). Values that
+  // the page or engine has rewritten since (e.g. canvas width/height set by
+  // Cocos with normal priority) are left alone.
+  function releaseElement(el) {
+    if (!el || !el.style) return;
+    var rec = styleMap.get(el);
+    if (!rec) return;
+    for (var p in rec.props) {
+      if (!Object.prototype.hasOwnProperty.call(rec.props, p)) continue;
+      if (el.style.getPropertyPriority(p) !== 'important') continue;
+      var old = rec.props[p];
+      if (old.value) {
+        el.style.setProperty(p, old.value, old.priority);
+      } else {
+        el.style.removeProperty(p);
+      }
+    }
+    styleMap.delete(el);
+    for (var i = styleRecords.length - 1; i >= 0; i--) {
+      if (styleRecords[i] === rec) {
+        styleRecords.splice(i, 1);
+        break;
+      }
+    }
   }
 
   function revertStyles() {
